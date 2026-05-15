@@ -194,12 +194,14 @@ describe("validate", function() {
       expect(validate.prettify("foo\\\\.bar")).toEqual("foo bar");
     });
 
-    it("calls toString on objects", function() {
+    it("stringifies objects without calling custom toString", function() {
       var object = {
-          toString: function() { return "Custom string"; }
-        };
+        toString: function() {
+          return "Custom string";
+        }
+      };
 
-      expect(validate.prettify(object)).toEqual("Custom string");
+      expect(validate.prettify(object)).toEqual("{}");
     });
 
     it("tries to stringify objects that don't implement toString", function() {
@@ -210,15 +212,13 @@ describe("validate", function() {
       expect(validate.prettify(object)).toEqual("{\"name\":\"Foo Bar\"}");
     });
 
-    it("throws an error when trying to parse cyclical structures", function() {
+    it("falls back when stringifying cyclical structures", function() {
       var object = Object.create(null);
 
       object.name = "Foo Bar";
       object.cycle = object;
 
-      expect(function () { 
-        return validate.prettify(object); 
-      }).toThrow();
+      expect(validate.prettify(object)).toEqual("[object Object]");
     });
 
     it("doesn't allow too many decimals", function() {
@@ -440,7 +440,7 @@ describe("validate", function() {
     it("prettifies and prepends the attribute", function() {
       var errors = [{
         attribute: "foo",
-        error: "can't be blank",
+        error: "cannot be blank",
         someOtherProperty: "someOtherProperty",
         value: "foobar"
       }, {
@@ -451,7 +451,7 @@ describe("validate", function() {
 
       expect(convertErrorMessages(errors)).toEqual([{
         attribute: "foo",
-        error: "Foo can't be blank",
+        error: "Foo cannot be blank",
         someOtherProperty: "someOtherProperty",
         value: "foobar"
       }, {
@@ -464,12 +464,12 @@ describe("validate", function() {
     it("calls custom prettify from options", function() {
       var errors = [{
           attribute: "foo",
-          error: "can't be blank"
+          error: "cannot be blank"
         }]
         , options = {prettify: function() {}};
       spyOn(options, "prettify").and.returnValue("foobar");
       spyOn(validate, "prettify").and.returnValue("baz");
-      expect(convertErrorMessages(errors, options)[0].error).toEqual("Foobar can't be blank");
+      expect(convertErrorMessages(errors, options)[0].error).toEqual("Foobar cannot be blank");
       expect(options.prettify).toHaveBeenCalledWith("foo");
       expect(validate.prettify).not.toHaveBeenCalled();
     });
@@ -477,13 +477,13 @@ describe("validate", function() {
     it("doesn't modify the input", function() {
       var errors = [{
         attribute: "foo",
-        error: "can't be blank",
+        error: "cannot be blank",
         value: "foobar"
       }];
       convertErrorMessages(errors);
       expect(errors).toEqual([{
         attribute: "foo",
-        error: "can't be blank",
+        error: "cannot be blank",
         value: "foobar"
       }]);
     });

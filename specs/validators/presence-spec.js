@@ -26,7 +26,7 @@ describe('validator.presence', function() {
 
   it("has a nice default message", function() {
     var msg = presence(null, {});
-    expect(msg).toEqual("can't be blank");
+    expect(msg).toEqual("cannot be blank");
   });
 
   it("has an option for not allowing empty values", function() {

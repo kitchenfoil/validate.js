@@ -30,15 +30,20 @@
     "client"
   ],
   "devDependencies": {
+    "coveralls": "2.11.9",
     "grunt": "1.0.1",
-    "grunt-notify": "0.4.5",
-    "grunt-contrib-watch": "1.0.0",
     "grunt-contrib-jshint": "1.0.0",
-    "grunt-contrib-uglify": "1.0.1",
-    "grunt-contrib-jasmine": "1.0.3",
-    "grunt-docco": "0.4.0",
+    "grunt-contrib-watch": "1.0.0",
+    "grunt-docco": "0.5.0",
+    "grunt-karma": "^4.0.2",
+    "grunt-notify": "0.4.5",
     "grunt-template-jasmine-istanbul": "0.4.0",
-    "coveralls": "2.11.9"
+    "grunt-terser": "^2.0.0",
+    "jasmine-core": "^6.2.0",
+    "karma": "^6.4.4",
+    "karma-chrome-launcher": "^3.2.0",
+    "karma-jasmine": "^5.1.0",
+    "terser": "^5.47.1"
   },
   "license": "MIT"
 }

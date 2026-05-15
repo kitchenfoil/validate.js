@@ -1,6 +1,12 @@
 module.exports = function(grunt) {
   grunt.initConfig({
     pkg: grunt.file.readJSON('package.json'),
+    karma: {
+      specs: {
+        configFile: 'karma.conf.js',
+        singleRun: true
+      }
+    },
     jshint: {
       gruntfile: {
         src: 'Gruntfile.js'
@@ -19,6 +25,9 @@ module.exports = function(grunt) {
           laxcomma: true,
           curly: true
         }
+      },
+      options: {
+        esversion: 6
       }
     },
     watch: {
@@ -53,62 +62,55 @@ module.exports = function(grunt) {
     },
     jasmine: {
       specs: {
-        src: "<%= pkg.name %>",
+        src: '<%= pkg.name %>',
         options: {
           keepRunner: true,
-          vendor: "specs/vendor/**/*.js",
-          specs: "specs/**/*-spec.js",
-          helpers: "specs/helpers.js",
-          display: "short",
+          vendor: 'specs/vendor/**/*.js',
+          specs: 'specs/**/*-spec.js',
+          helpers: 'specs/helpers.js',
+          display: 'short',
           summary: true
         }
       },
       coverage: {
-        src: "<%= jasmine.specs.src %>",
+        src: '<%= jasmine.specs.src %>',
         options: {
-          vendor: "<%= jasmine.specs.options.vendor %>",
-          specs: "<%= jasmine.specs.options.specs %>",
-          helpers: "<%= jasmine.specs.options.helpers %>",
-          display: "none",
+          vendor: '<%= jasmine.specs.options.vendor %>',
+          specs: '<%= jasmine.specs.options.specs %>',
+          helpers: '<%= jasmine.specs.options.helpers %>',
+          display: 'none',
           template: require('grunt-template-jasmine-istanbul'),
           templateOptions: {
             coverage: 'coverage.json',
-            report: [{
-              type: 'text-summary'
-            }, {
-              type: 'lcovonly'
-            }, {
-              type: 'html',
-              options: {
-                dir: 'coverage'
-              }
-            }]
+            report: [
+              {
+                type: 'text-summary'
+              }, {
+                type: 'lcovonly'
+              }, {
+                type: 'html',
+                options: {
+                  dir: 'coverage'
+                }
+              }]
           }
         }
       }
     },
     docco: {
-      src: "<%= pkg.name %>",
+      src: '<%= pkg.name %>',
       options: {
         output: 'docs'
       }
     },
-    uglify: {
-      options: {
-        report: 'gzip',
-        banner: '/*!\n' +
-                ' * <%= pkg.name %> <%= pkg.version %>\n' +
-                ' * http://validatejs.org/\n' +
-                ' * (c) 2013-2015 Nicklas Ansman, 2013 Wrapp\n' +
-                ' * <%= pkg.name %> may be freely distributed under the MIT license.\n' +
-                '*/\n'
-      },
+    terser: {
       dist: {
-        src: "<%= pkg.name %>",
-        dest: "validate.min.js",
         options: {
-          sourceMap: true,
-          sourceMapName: 'validate.min.map'
+          mangle: true,
+          compress: true
+        },
+        files: {
+          "validate.min.js": ["validate.js"]
         }
       }
     }
@@ -116,12 +118,16 @@ module.exports = function(grunt) {
 
   grunt.loadNpmTasks('grunt-contrib-jasmine');
   grunt.loadNpmTasks('grunt-contrib-jshint');
-  grunt.loadNpmTasks('grunt-contrib-uglify');
   grunt.loadNpmTasks('grunt-contrib-watch');
   grunt.loadNpmTasks('grunt-docco');
   grunt.loadNpmTasks('grunt-notify');
+  grunt.loadNpmTasks('grunt-karma');
+  grunt.loadNpmTasks('grunt-terser');
+
+
 
   grunt.registerTask('default', 'watch');
-  grunt.registerTask('build', ['jshint:validate', 'jasmine:specs', 'uglify', 'docco']);
-  grunt.registerTask('test', ['jshint', 'jasmine']);
+  grunt.registerTask('build', ['jshint:validate', 'karma:specs', 'terser:dist']);
+  grunt.registerTask('docs', ['docco']);
+  grunt.registerTask('test', ['jshint:validate', 'karma:specs']);
 };

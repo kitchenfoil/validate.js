@@ -1,472 +1,404 @@
 /*!
- * validate.js 0.13.1
+ * validate.js 1.0.0-kitchenfoil
  *
- * (c) 2013-2019 Nicklas Ansman, 2013 Wrapp
- * Validate.js may be freely distributed under the MIT license.
- * For all details and documentation:
- * http://validatejs.org/
+ * Kitchenfoil-maintained fork of validate.js.
+ * Modernised for current JavaScript tooling and hardened around object-key
+ * handling, keypath traversal, and regex-based validation limits.
+ *
+ * Based on the original validate.js project.
  */
-
 (function(exports, module, define) {
-  "use strict";
 
-  // The main function that calls the validators specified by the constraints.
-  // The options are the following:
-  //   - format (string) - An option that controls how the returned value is formatted
-  //     * flat - Returns a flat array of just the error messages
-  //     * grouped - Returns the messages grouped by attribute (default)
-  //     * detailed - Returns an array of the raw validation data
-  //   - fullMessages (boolean) - If `true` (default) the attribute name is prepended to the error.
-  //
-  // Please note that the options are also passed to each validator.
-  var validate = function(attributes, constraints, options) {
+  'use strict';
+
+  const isUnsafeKey = (key) => key === '__proto__' || key === 'constructor' || key === 'prototype';
+
+  const validate = function(attributes, constraints, options) {
+
     options = v.extend({}, v.options, options);
 
-    var results = v.runValidations(attributes, constraints, options)
-      , attr
-      , validator;
+    const results = v.runValidations(attributes, constraints, options);
 
-    if (results.some(function(r) { return v.isPromise(r.error); })) {
-      throw new Error("Use validate.async if you want support for promises");
+    if (results.some((r) => v.isPromise(r.error))) {
+      throw new Error('Use validate.async if you want support for promises');
     }
     return validate.processValidationResults(results, options);
   };
 
-  var v = validate;
+  const v = validate;
 
-  // Copies over attributes from one or more sources to a single destination.
-  // Very much similar to underscore's extend.
-  // The first argument is the target object and the remaining arguments will be
-  // used as sources.
-  v.extend = function(obj) {
-    [].slice.call(arguments, 1).forEach(function(source) {
-      for (var attr in source) {
-        obj[attr] = source[attr];
+  v.extend = function(obj, ...sources) {
+
+    sources.forEach((source) => {
+      if (!source) {
+        return;
       }
+
+      Object.keys(source).forEach((attr) => {
+        if (isUnsafeKey(attr)) {
+          return;
+        }
+
+        obj[attr] = source[attr];
+      });
     });
+
     return obj;
   };
 
   v.extend(validate, {
-    // This is the version of the library as a semver.
-    // The toString function will allow it to be coerced into a string
+
     version: {
-      major: 0,
-      minor: 13,
-      patch: 1,
-      metadata: "development",
-      toString: function() {
-        var version = v.format("%{major}.%{minor}.%{patch}", v.version);
-        if (!v.isEmpty(v.version.metadata)) {
-          version += "+" + v.version.metadata;
-        }
-        return version;
+      major: 1,
+      minor: 0,
+      patch: 0,
+      metadata: 'development',
+      toString() {
+        const version = `${this.major}.${this.minor}.${this.patch}`;
+
+        return v.isEmpty(this.metadata) ? version : `${version}+${this.metadata}`;
       }
     },
 
-    // Below is the dependencies that are used in validate.js
-
-    // The constructor of the Promise implementation.
-    // If you are using Q.js, RSVP or any other A+ compatible implementation
-    // override this attribute to be the constructor of that promise.
-    // Since jQuery promises aren't A+ compatible they won't work.
-    Promise: typeof Promise !== "undefined" ? Promise : /* istanbul ignore next */ null,
+    Promise,
 
     EMPTY_STRING_REGEXP: /^\s*$/,
 
-    // Runs the validators specified by the constraints object.
-    // Will return an array of the format:
-    //     [{attribute: "<attribute name>", error: "<validation result>"}, ...]
-    runValidations: function(attributes, constraints, options) {
-      var results = []
-        , attr
-        , validatorName
-        , value
-        , validators
-        , validator
-        , validatorOptions
-        , error;
-
-      if (v.isDomElement(attributes) || v.isJqueryElement(attributes)) {
-        attributes = v.collectFormValues(attributes);
-      }
-
-      // Loops through each constraints, finds the correct validator and run it.
-      for (attr in constraints) {
-        value = v.getDeepObjectValue(attributes, attr);
-        // This allows the constraints for an attribute to be a function.
-        // The function will be called with the value, attribute name, the complete dict of
-        // attributes as well as the options and constraints passed in.
-        // This is useful when you want to have different
-        // validations depending on the attribute value.
-        validators = v.result(constraints[attr], value, attributes, attr, options, constraints);
-
-        for (validatorName in validators) {
-          validator = v.validators[validatorName];
-
-          if (!validator) {
-            error = v.format("Unknown validator %{name}", {name: validatorName});
-            throw new Error(error);
-          }
-
-          validatorOptions = validators[validatorName];
-          // This allows the options to be a function. The function will be
-          // called with the value, attribute name, the complete dict of
-          // attributes as well as the options and constraints passed in.
-          // This is useful when you want to have different
-          // validations depending on the attribute value.
-          validatorOptions = v.result(validatorOptions, value, attributes, attr, options, constraints);
-          if (!validatorOptions) {
-            continue;
-          }
-          results.push({
-            attribute: attr,
-            value: value,
-            validator: validatorName,
-            globalOptions: options,
-            attributes: attributes,
-            options: validatorOptions,
-            error: validator.call(validator,
-                value,
-                validatorOptions,
-                attr,
-                attributes,
-                options)
-          });
-        }
-      }
-
-      return results;
+    isNumber(value) {
+      return typeof value === 'number' && !Number.isNaN(value);
     },
 
-    // Takes the output from runValidations and converts it to the correct
-    // output format.
-    processValidationResults: function(errors, options) {
-      errors = v.pruneEmptyErrors(errors, options);
-      errors = v.expandMultipleErrors(errors, options);
-      errors = v.convertErrorMessages(errors, options);
-
-      var format = options.format || "grouped";
-
-      if (typeof v.formatters[format] === 'function') {
-        errors = v.formatters[format](errors);
-      } else {
-        throw new Error(v.format("Unknown format %{format}", options));
-      }
-
-      return v.isEmpty(errors) ? undefined : errors;
-    },
-
-    // Runs the validations with support for promises.
-    // This function will return a promise that is settled when all the
-    // validation promises have been completed.
-    // It can be called even if no validations returned a promise.
-    async: function(attributes, constraints, options) {
-      options = v.extend({}, v.async.options, options);
-
-      var WrapErrors = options.wrapErrors || function(errors) {
-        return errors;
-      };
-
-      // Removes unknown attributes
-      if (options.cleanAttributes !== false) {
-        attributes = v.cleanAttributes(attributes, constraints);
-      }
-
-      var results = v.runValidations(attributes, constraints, options);
-
-      return new v.Promise(function(resolve, reject) {
-        v.waitForResults(results).then(function() {
-          var errors = v.processValidationResults(results, options);
-          if (errors) {
-            reject(new WrapErrors(errors, options, attributes, constraints));
-          } else {
-            resolve(attributes);
-          }
-        }, function(err) {
-          reject(err);
-        });
-      });
-    },
-
-    single: function(value, constraints, options) {
-      options = v.extend({}, v.single.options, options, {
-        format: "flat",
-        fullMessages: false
-      });
-      return v({single: value}, {single: constraints}, options);
-    },
-
-    // Returns a promise that is resolved when all promises in the results array
-    // are settled. The promise returned from this function is always resolved,
-    // never rejected.
-    // This function modifies the input argument, it replaces the promises
-    // with the value returned from the promise.
-    waitForResults: function(results) {
-      // Create a sequence of all the results starting with a resolved promise.
-      return results.reduce(function(memo, result) {
-        // If this result isn't a promise skip it in the sequence.
-        if (!v.isPromise(result.error)) {
-          return memo;
-        }
-
-        return memo.then(function() {
-          return result.error.then(function(error) {
-            result.error = error || null;
-          });
-        });
-      }, new v.Promise(function(r) { r(); })); // A resolved promise
-    },
-
-    // If the given argument is a call: function the and: function return the value
-    // otherwise just return the value. Additional arguments will be passed as
-    // arguments to the function.
-    // Example:
-    // ```
-    // result('foo') // 'foo'
-    // result(Math.max, 1, 2) // 2
-    // ```
-    result: function(value) {
-      var args = [].slice.call(arguments, 1);
-      if (typeof value === 'function') {
-        value = value.apply(null, args);
-      }
-      return value;
-    },
-
-    // Checks if the value is a number. This function does not consider NaN a
-    // number like many other `isNumber` functions do.
-    isNumber: function(value) {
-      return typeof value === 'number' && !isNaN(value);
-    },
-
-    // Returns false if the object is not a function
-    isFunction: function(value) {
+    isFunction(value) {
       return typeof value === 'function';
     },
 
-    // A simple check to verify that the value is an integer. Uses `isNumber`
-    // and a simple modulo check.
-    isInteger: function(value) {
-      return v.isNumber(value) && value % 1 === 0;
+    isInteger(value) {
+      return Number.isInteger(value);
     },
 
-    // Checks if the value is a boolean
-    isBoolean: function(value) {
+    isBoolean(value) {
       return typeof value === 'boolean';
     },
 
-    // Uses the `Object` function to check if the given argument is an object.
-    isObject: function(obj) {
-      return obj === Object(obj);
+    isObject(value) {
+      return value !== null && (typeof value === 'object' || typeof value === 'function');
     },
 
-    // Simply checks if the object is an instance of a date
-    isDate: function(obj) {
-      return obj instanceof Date;
+    isPlainObject(value) {
+      return Object.prototype.toString.call(value) === '[object Object]';
     },
 
-    // Returns false if the object is `null` of `undefined`
-    isDefined: function(obj) {
-      return obj !== null && obj !== undefined;
+    isDate(value) {
+      return Object.prototype.toString.call(value) === '[object Date]';
     },
 
-    // Checks if the given argument is a promise. Anything with a `then`
-    // function is considered a promise.
-    isPromise: function(p) {
-      return !!p && v.isFunction(p.then);
+    isDefined(value) {
+      return value !== null && value !== undefined;
     },
 
-    isJqueryElement: function(o) {
-      return o && v.isString(o.jquery);
+    isPromise(value) {
+      return value !== null && value !== undefined && v.isFunction(value.then);
     },
 
-    isDomElement: function(o) {
-      if (!o) {
+    isJqueryElement(value) {
+      return value && v.isString(value.jquery);
+    },
+
+    isDomElement(value) {
+      if (!value) {
         return false;
       }
 
-      if (!o.querySelectorAll || !o.querySelector) {
-        return false;
-      }
-
-      if (v.isObject(document) && o === document) {
+      if (typeof document !== 'undefined' && value === document) {
         return true;
       }
 
-      // http://stackoverflow.com/a/384380/699304
-      /* istanbul ignore else */
-      if (typeof HTMLElement === "object") {
-        return o instanceof HTMLElement;
-      } else {
-        return o &&
-          typeof o === "object" &&
-          o !== null &&
-          o.nodeType === 1 &&
-          typeof o.nodeName === "string";
+      if (typeof HTMLElement === 'undefined') {
+        return false;
       }
+
+      return value instanceof HTMLElement;
     },
 
-    isEmpty: function(value) {
-      var attr;
+    isEmpty(value) {
 
-      // Null and undefined are empty
       if (!v.isDefined(value)) {
         return true;
       }
 
-      // functions are non empty
       if (v.isFunction(value)) {
         return false;
       }
 
-      // Whitespace only strings are empty
       if (v.isString(value)) {
         return v.EMPTY_STRING_REGEXP.test(value);
       }
 
-      // For arrays we use the length property
       if (v.isArray(value)) {
         return value.length === 0;
       }
 
-      // Dates have no attributes but aren't empty
       if (v.isDate(value)) {
         return false;
       }
 
-      // If we find at least one property we consider it non empty
       if (v.isObject(value)) {
-        for (attr in value) {
-          return false;
-        }
-        return true;
+        return Object.keys(value).length === 0;
       }
 
       return false;
     },
 
-    // Formats the specified strings with the given values like so:
-    // ```
-    // format("Foo: %{foo}", {foo: "bar"}) // "Foo bar"
-    // ```
-    // If you want to write %{...} without having it replaced simply
-    // prefix it with % like this `Foo: %%{foo}` and it will be returned
-    // as `"Foo: %{foo}"`
-    format: v.extend(function(str, vals) {
+    isString(value) {
+      return typeof value === 'string';
+    },
+
+    isArray(value) {
+      return Array.isArray(value);
+    },
+
+    isHash(value) {
+      return v.isObject(value) && !v.isArray(value) && !v.isFunction(value);
+    },
+
+    isUnsafeKey,
+
+    isOwnProperty(obj, key) {
+      return Object.prototype.hasOwnProperty.call(obj, key);
+    },
+
+    runValidations(attributes, constraints, options) {
+      const results = [];
+
+      if (v.isDomElement(attributes) || v.isJqueryElement(attributes)) {
+        attributes = v.collectFormValues(attributes);
+      }
+
+      if (!v.isPlainObject(constraints)) {
+        return results;
+      }
+
+      Object.keys(constraints).forEach((attr) => {
+        if (v.isUnsafeKey(attr)) {
+          throw new Error(`Unsafe attribute name ${attr}`);
+        }
+
+        const value = v.getDeepObjectValue(attributes, attr);
+
+        const validators = v.result(
+          constraints[attr],
+          value,
+          attributes,
+          attr,
+          options,
+          constraints
+        );
+
+        if (!v.isPlainObject(validators)) {
+          return;
+        }
+
+        Object.keys(validators).forEach((validatorName) => {
+          if (v.isUnsafeKey(validatorName)) {
+            throw new Error(`Unsafe validator name ${validatorName}`);
+          }
+
+          const validator = v.validators[validatorName];
+
+          if (!validator) {
+            throw new Error(v.format('Unknown validator %{name}', {
+              name: validatorName
+            }));
+          }
+
+          const validatorOptions = v.result(
+            validators[validatorName],
+            value,
+            attributes,
+            attr,
+            options,
+            constraints
+          );
+
+          if (!validatorOptions) {
+            return;
+          }
+
+          results.push({
+            attribute: attr,
+            value,
+            validator: validatorName,
+            globalOptions: options,
+            attributes,
+            options: validatorOptions,
+            error: validator.call(
+              validator,
+              value,
+              validatorOptions,
+              attr,
+              attributes,
+              options
+            )
+          });
+        });
+      });
+
+      return results;
+    },
+
+    processValidationResults(errors, options) {
+
+      errors = v.pruneEmptyErrors(errors, options);
+      errors = v.expandMultipleErrors(errors, options);
+      errors = v.convertErrorMessages(errors, options);
+
+      const format = options.format || 'grouped';
+
+      if (v.isOwnProperty(v.formatters, format) && v.isFunction(v.formatters[format])) {
+        errors = v.formatters[format](errors);
+      } else {
+        throw new Error(v.format('Unknown format %{format}', options));
+      }
+
+      return v.isEmpty(errors) ? undefined : errors;
+    },
+
+    single(value, constraints, options) {
+      const singleOptions = v.extend({}, v.single.options, options, {
+        format: 'flat',
+        fullMessages: false
+      });
+      return v({single: value}, {single: constraints}, singleOptions);
+    },
+
+    result(value, ...args) {
+      return v.isFunction(value) ? value.apply(null, args) : value;
+    },
+
+    format: v.extend(function(str, values) {
+
       if (!v.isString(str)) {
         return str;
       }
-      return str.replace(v.format.FORMAT_REGEXP, function(m0, m1, m2) {
-        if (m1 === '%') {
-          return "%{" + m2 + "}";
-        } else {
-          return String(vals[m2]);
+
+      values = values || {};
+
+      return str.replace(v.format.FORMAT_REGEXP, (match, escape, key) => {
+        if (escape === '%') {
+          return '%{' + key + '}';
         }
+
+        if (v.isUnsafeKey(key) || !v.isOwnProperty(values, key)) {
+          return 'undefined';
+        }
+
+        return String(values[key]);
       });
     }, {
-      // Finds %{key} style patterns in the given string
-      FORMAT_REGEXP: /(%?)%\{([^\}]+)\}/g
+      FORMAT_REGEXP: /(%?)%\{([^}]+)}/g
     }),
 
-    // "Prettifies" the given string.
-    // Prettifying means replacing [.\_-] with spaces as well as splitting
-    // camel case words.
-    prettify: function(str) {
-      if (v.isNumber(str)) {
-        // If there are more than 2 decimals round it to two
-        if ((str * 100) % 1 === 0) {
-          return "" + str;
+    prettify(value) {
+      if (v.isNumber(value)) {
+
+        if ((value * 100) % 1 === 0) {
+          return '' + value;
         } else {
-          return parseFloat(Math.round(str * 100) / 100).toFixed(2);
+          return (Math.round(value * 100) / 100).toFixed(2);
         }
       }
 
-      if (v.isArray(str)) {
-        return str.map(function(s) { return v.prettify(s); }).join(", ");
+      if (v.isArray(value)) {
+        return value.map((item) => {
+          return v.prettify(item);
+        }).join(', ');
       }
 
-      if (v.isObject(str)) {
-        if (!v.isDefined(str.toString)) {
-          return JSON.stringify(str);
-        }
+      if (v.isDate(value)) {
+        return value.toString();
+      }
 
-        return str.toString();
+      if (v.isFunction(value)) {
+        return '';
+      }
+
+      if (v.isObject(value)) {
+        try {
+          return JSON.stringify(value);
+        } catch (e) {
+          return Object.prototype.toString.call(value);
+        }
       }
 
       // Ensure the string is actually a string
-      str = "" + str;
+      value = '' + value;
 
-      return str
+      return value
         // Splits keys separated by periods
-        .replace(/([^\s])\.([^\s])/g, '$1 $2')
+        .replace(/(\S)\.(\S)/g, '$1 $2')
         // Removes backslashes
         .replace(/\\+/g, '')
         // Replaces - and - with space
         .replace(/[_-]/g, ' ')
         // Splits camel cased words
-        .replace(/([a-z])([A-Z])/g, function(m0, m1, m2) {
-          return "" + m1 + " " + m2.toLowerCase();
-        })
-        .toLowerCase();
+        .replace(/([a-z])([A-Z])/g, (match, first, second) => {
+          return '' + first + ' ' + second.toLowerCase();
+        }).toLowerCase();
     },
 
-    stringifyValue: function(value, options) {
-      var prettify = options && options.prettify || v.prettify;
+    stringifyValue(value, options) {
+      const prettify = options && options.prettify || v.prettify;
       return prettify(value);
     },
 
-    isString: function(value) {
-      return typeof value === 'string';
-    },
+    contains(obj, value) {
 
-    isArray: function(value) {
-      return {}.toString.call(value) === '[object Array]';
-    },
-
-    // Checks if the object is a hash, which is equivalent to an object that
-    // is neither an array nor a function.
-    isHash: function(value) {
-      return v.isObject(value) && !v.isArray(value) && !v.isFunction(value);
-    },
-
-    contains: function(obj, value) {
       if (!v.isDefined(obj)) {
         return false;
       }
+
       if (v.isArray(obj)) {
         return obj.indexOf(value) !== -1;
       }
-      return value in obj;
+
+      if (!v.isObject(obj)) {
+        return false;
+      }
+
+      return v.isOwnProperty(obj, value);
     },
 
-    unique: function(array) {
+    unique(array) {
       if (!v.isArray(array)) {
         return array;
       }
-      return array.filter(function(el, index, array) {
-        return array.indexOf(el) == index;
+
+      return array.filter((el, index, array) => {
+        return array.indexOf(el) === index;
       });
     },
 
-    forEachKeyInKeypath: function(object, keypath, callback) {
+    forEachKeyInKeypath(obj, keypath, callback) {
       if (!v.isString(keypath)) {
         return undefined;
       }
 
-      var key = ""
-        , i
-        , escape = false;
+      let key = '';
+      let escape = false;
 
-      for (i = 0; i < keypath.length; ++i) {
+      for (let i = 0; i < keypath.length; ++i) {
         switch (keypath[i]) {
           case '.':
             if (escape) {
               escape = false;
               key += '.';
             } else {
-              object = callback(object, key, false);
-              key = "";
+              if (v.isUnsafeKey(key)) {
+                throw new Error(`Unsafe keypath segment ${key}`);
+              }
+
+              obj = callback(obj, key, false);
+              key = '';
             }
             break;
 
@@ -486,35 +418,34 @@
         }
       }
 
-      return callback(object, key, true);
+      if (v.isUnsafeKey(key)) {
+        throw new Error(`Unsafe keypath segment ${key}`);
+      }
+
+      return callback(obj, key, true);
     },
 
-    getDeepObjectValue: function(obj, keypath) {
+    getDeepObjectValue(obj, keypath) {
       if (!v.isObject(obj)) {
         return undefined;
       }
 
       return v.forEachKeyInKeypath(obj, keypath, function(obj, key) {
-        if (v.isObject(obj)) {
-          return obj[key];
+        if (!v.isObject(obj)) {
+          return undefined;
         }
+
+        if (!v.isOwnProperty(obj, key)) {
+          return undefined;
+        }
+
+        return obj[key];
       });
     },
 
-    // This returns an object with all the values of the form.
-    // It uses the input name as key and the value as value
-    // So for example this:
-    // <input type="text" name="email" value="foo@bar.com" />
-    // would return:
-    // {email: "foo@bar.com"}
-    collectFormValues: function(form, options) {
-      var values = {}
-        , i
-        , j
-        , input
-        , inputs
-        , option
-        , value;
+    collectFormValues(form, options) {
+
+      const values = {};
 
       if (v.isJqueryElement(form)) {
         form = form[0];
@@ -526,19 +457,27 @@
 
       options = options || {};
 
-      inputs = form.querySelectorAll("input[name], textarea[name]");
-      for (i = 0; i < inputs.length; ++i) {
-        input = inputs.item(i);
+      const inputs = form.querySelectorAll('input[name], textarea[name]');
 
-        if (v.isDefined(input.getAttribute("data-ignored"))) {
+      for (let i = 0; i < inputs.length; ++i) {
+
+        const input = inputs.item(i);
+
+        if (v.isDefined(input.getAttribute('data-ignored'))) {
           continue;
         }
 
-        var name = input.name.replace(/\./g, "\\\\.");
-        value = v.sanitizeFormValue(input.value, options);
-        if (input.type === "number") {
+        const name = input.name.replace(/\./g, '\\\\.');
+
+        if (v.isUnsafeKey(name)) {
+          continue;
+        }
+
+        let value = v.sanitizeFormValue(input.value, options);
+
+        if (input.type === 'number') {
           value = value ? +value : null;
-        } else if (input.type === "checkbox") {
+        } else if (input.type === 'checkbox') {
           if (input.attributes.value) {
             if (!input.checked) {
               value = values[name] || null;
@@ -546,7 +485,7 @@
           } else {
             value = input.checked;
           }
-        } else if (input.type === "radio") {
+        } else if (input.type === 'radio') {
           if (!input.checked) {
             value = values[name] || null;
           }
@@ -554,184 +493,200 @@
         values[name] = value;
       }
 
-      inputs = form.querySelectorAll("select[name]");
-      for (i = 0; i < inputs.length; ++i) {
-        input = inputs.item(i);
-        if (v.isDefined(input.getAttribute("data-ignored"))) {
+      const selects = form.querySelectorAll('select[name]');
+
+      for (let i = 0; i < selects.length; ++i) {
+
+        const input = selects.item(i);
+
+        if (v.isDefined(input.getAttribute('data-ignored'))) {
           continue;
         }
 
+        const name = input.name.replace(/\./g, '\\\\.');
+
+        if (v.isUnsafeKey(name)) {
+          continue;
+        }
+
+        let value;
+
         if (input.multiple) {
+
           value = [];
-          for (j in input.options) {
-            option = input.options[j];
-             if (option && option.selected) {
+
+          for (let j = 0; j < input.options.length; ++j) {
+            const option = input.options[j];
+
+            if (option && option.selected) {
               value.push(v.sanitizeFormValue(option.value, options));
             }
           }
         } else {
-          var _val = typeof input.options[input.selectedIndex] !== 'undefined' ? input.options[input.selectedIndex].value : /* istanbul ignore next */ '';
-          value = v.sanitizeFormValue(_val, options);
+
+          const selected = input.options[input.selectedIndex];
+          const selectedValue = selected ? selected.value : '';
+
+          value = v.sanitizeFormValue(selectedValue, options);
         }
-        values[input.name] = value;
+
+        values[name] = value;
       }
 
       return values;
     },
 
-    sanitizeFormValue: function(value, options) {
+    sanitizeFormValue(value, options) {
       if (options.trim && v.isString(value)) {
         value = value.trim();
       }
 
-      if (options.nullify !== false && value === "") {
-        return null;
-      }
-      return value;
+      return options.nullify !== false && value === '' ? null : value;
     },
 
-    capitalize: function(str) {
-      if (!v.isString(str)) {
-        return str;
-      }
-      return str[0].toUpperCase() + str.slice(1);
+    capitalize(str) {
+      return v.isString(str) ? str[0].toUpperCase() + str.slice(1) : str;
     },
 
-    // Remove all errors who's error attribute is empty (null or undefined)
-    pruneEmptyErrors: function(errors) {
-      return errors.filter(function(error) {
+    pruneEmptyErrors(errors) {
+      return errors.filter((error) => {
         return !v.isEmpty(error.error);
       });
     },
 
-    // In
-    // [{error: ["err1", "err2"], ...}]
-    // Out
-    // [{error: "err1", ...}, {error: "err2", ...}]
-    //
-    // All attributes in an error with multiple messages are duplicated
-    // when expanding the errors.
-    expandMultipleErrors: function(errors) {
-      var ret = [];
-      errors.forEach(function(error) {
+    expandMultipleErrors(errors) {
+      const errorArray = [];
+
+      errors.forEach((error) => {
         // Removes errors without a message
         if (v.isArray(error.error)) {
-          error.error.forEach(function(msg) {
-            ret.push(v.extend({}, error, {error: msg}));
+          error.error.forEach((msg) => {
+            errorArray.push(v.extend({}, error, {error: msg}));
           });
         } else {
-          ret.push(error);
+          errorArray.push(error);
         }
       });
-      return ret;
+      return errorArray;
     },
 
-    // Converts the error mesages by prepending the attribute name unless the
-    // message is prefixed by ^
-    convertErrorMessages: function(errors, options) {
+    convertErrorMessages(errors, options) {
       options = options || {};
 
-      var ret = []
-        , prettify = options.prettify || v.prettify;
-      errors.forEach(function(errorInfo) {
-        var error = v.result(errorInfo.error,
-            errorInfo.value,
-            errorInfo.attribute,
-            errorInfo.options,
-            errorInfo.attributes,
-            errorInfo.globalOptions);
+      const errorMessages = [];
+      const prettify = options.prettify || v.prettify;
+
+      errors.forEach((errorInfo) => {
+        let error = v.result(errorInfo.error, errorInfo.value, errorInfo.attribute, errorInfo.options, errorInfo.attributes, errorInfo.globalOptions);
 
         if (!v.isString(error)) {
-          ret.push(errorInfo);
+          errorMessages.push(errorInfo);
           return;
         }
 
         if (error[0] === '^') {
           error = error.slice(1);
         } else if (options.fullMessages !== false) {
-          error = v.capitalize(prettify(errorInfo.attribute)) + " " + error;
+          const attribute = !v.isUnsafeKey(errorInfo.attribute) ? prettify(errorInfo.attribute) : '';
+          error = attribute ? v.capitalize(attribute) + ' ' + error : error;
         }
-        error = error.replace(/\\\^/g, "^");
+        error = error.replace(/\\\^/g, '^');
         error = v.format(error, {
           value: v.stringifyValue(errorInfo.value, options)
         });
-        ret.push(v.extend({}, errorInfo, {error: error}));
+        errorMessages.push(v.extend({}, errorInfo, {error: error}));
       });
-      return ret;
+
+      return errorMessages;
     },
 
-    // In:
-    // [{attribute: "<attributeName>", ...}]
-    // Out:
-    // {"<attributeName>": [{attribute: "<attributeName>", ...}]}
-    groupErrorsByAttribute: function(errors) {
-      var ret = {};
-      errors.forEach(function(error) {
-        var list = ret[error.attribute];
+    groupErrorsByAttribute(errors) {
+
+      const attributeErrors = {};
+
+      errors.forEach((error) => {
+
+        if (v.isUnsafeKey(error.attribute)) {
+          throw new Error(`Unsafe attribute name ${error.attribute}`);
+        }
+
+        const list = attributeErrors[error.attribute];
+
         if (list) {
           list.push(error);
         } else {
-          ret[error.attribute] = [error];
+          attributeErrors[error.attribute] = [error];
         }
       });
-      return ret;
+
+      return attributeErrors;
     },
 
-    // In:
-    // [{error: "<message 1>", ...}, {error: "<message 2>", ...}]
-    // Out:
-    // ["<message 1>", "<message 2>"]
-    flattenErrorsToArray: function(errors) {
-      return errors
-        .map(function(error) { return error.error; })
-        .filter(function(value, index, self) {
-          return self.indexOf(value) === index;
-        });
+    flattenErrorsToArray(errors) {
+      return v.unique(errors.map((error) => {
+        return error.error;
+      }));
     },
 
-    cleanAttributes: function(attributes, whitelist) {
+    cleanAttributes(attributes, whitelist) {
+
       function whitelistCreator(obj, key, last) {
+        if (v.isUnsafeKey(key)) {
+          throw new Error(`Unsafe keypath segment ${key}`);
+        }
+
         if (v.isObject(obj[key])) {
           return obj[key];
         }
+
         return (obj[key] = last ? true : {});
       }
 
       function buildObjectWhitelist(whitelist) {
-        var ow = {}
-          , lastObject
-          , attr;
-        for (attr in whitelist) {
-          if (!whitelist[attr]) {
-            continue;
+        const objectWhitelist = {};
+
+        Object.keys(whitelist).forEach(function(attr) {
+          if (v.isUnsafeKey(attr)) {
+            throw new Error(`Unsafe attribute name ${attr}`);
           }
-          v.forEachKeyInKeypath(ow, attr, whitelistCreator);
-        }
-        return ow;
+
+          if (!whitelist[attr]) {
+            return;
+          }
+
+          v.forEachKeyInKeypath(objectWhitelist, attr, whitelistCreator);
+        });
+
+        return objectWhitelist;
       }
 
       function cleanRecursive(attributes, whitelist) {
+
         if (!v.isObject(attributes)) {
           return attributes;
         }
 
-        var ret = v.extend({}, attributes)
-          , w
-          , attribute;
+        const cleanedAttributes = v.extend({}, attributes);
 
-        for (attribute in attributes) {
-          w = whitelist[attribute];
-
-          if (v.isObject(w)) {
-            ret[attribute] = cleanRecursive(ret[attribute], w);
-          } else if (!w) {
-            delete ret[attribute];
+        Object.keys(attributes).forEach(function(attribute) {
+          if (v.isUnsafeKey(attribute)) {
+            delete cleanedAttributes[attribute];
+            return;
           }
-        }
-        return ret;
+
+          const whitelistAttribute = whitelist[attribute];
+
+          if (v.isObject(whitelistAttribute)) {
+            cleanedAttributes[attribute] = cleanRecursive(cleanedAttributes[attribute], whitelistAttribute);
+          } else if (!whitelistAttribute) {
+            delete cleanedAttributes[attribute];
+          }
+        });
+
+        return cleanedAttributes;
       }
 
-      if (!v.isObject(whitelist) || !v.isObject(attributes)) {
+      if (!v.isPlainObject(whitelist) || !v.isObject(attributes)) {
         return {};
       }
 
@@ -739,7 +694,7 @@
       return cleanRecursive(attributes, whitelist);
     },
 
-    exposeModule: function(validate, root, exports, module, define) {
+    exposeModule(validate, root, exports, module, define) {
       if (exports) {
         if (module && module.exports) {
           exports = module.exports = validate;
@@ -748,72 +703,111 @@
       } else {
         root.validate = validate;
         if (validate.isFunction(define) && define.amd) {
-          define([], function () { return validate; });
+          define([], () => validate);
         }
       }
     },
 
-    warn: function(msg) {
-      if (typeof console !== "undefined" && console.warn) {
-        console.warn("[validate.js] " + msg);
+    warn(msg) {
+      if (typeof console !== 'undefined' && console.warn) {
+        console.warn(`[validate.js] ${msg}`);
       }
     },
 
-    error: function(msg) {
-      if (typeof console !== "undefined" && console.error) {
-        console.error("[validate.js] " + msg);
+    error(msg) {
+      if (typeof console !== 'undefined' && console.error) {
+        console.error(`[validate.js] ${msg}`);
       }
+    },
+
+    async(attributes, constraints, options) {
+      options = v.extend({}, v.async.options, options);
+
+      const WrapErrors = options.wrapErrors || function(errors) {
+        return errors;
+      };
+
+      if (options.cleanAttributes !== false) {
+        attributes = v.cleanAttributes(attributes, constraints);
+      }
+
+      const results = v.runValidations(attributes, constraints, options);
+
+      return new v.Promise((resolve, reject) => {
+        v.waitForResults(results).then(() => {
+          const errors = v.processValidationResults(results, options);
+
+          if (errors) {
+            reject(new WrapErrors(errors, options, attributes, constraints));
+          } else {
+            resolve(attributes);
+          }
+        }, reject);
+      });
+    },
+
+    waitForResults(results) {
+      return results.reduce((memo, result) => {
+        if (!v.isPromise(result.error)) {
+          return memo;
+        }
+
+        return memo.then(() => {
+          return result.error.then((error) => {
+            result.error = error || null;
+          });
+        });
+      }, new v.Promise((resolve) => {
+        resolve();
+      }));
     }
   });
 
   validate.validators = {
-    // Presence validates that the value isn't empty
-    presence: function(value, options) {
+    presence(value, options) {
       options = v.extend({}, this.options, options);
-      if (options.allowEmpty !== false ? !v.isDefined(value) : v.isEmpty(value)) {
-        return options.message || this.message || "can't be blank";
+      const isMissing = options.allowEmpty !== false ? !v.isDefined(value) : v.isEmpty(value);
+      if (isMissing) {
+        return options.message || this.message || 'cannot be blank';
       }
     },
-    length: function(value, options, attribute) {
-      // Empty values are allowed
+    length(value, options) {
+
       if (!v.isDefined(value)) {
         return;
       }
 
       options = v.extend({}, this.options, options);
 
-      var is = options.is
-        , maximum = options.maximum
-        , minimum = options.minimum
-        , tokenizer = options.tokenizer || function(val) { return val; }
-        , err
-        , errors = [];
+      const is = options.is;
+      const maximum = options.maximum;
+      const minimum = options.minimum;
+      const tokenizer = options.tokenizer || function(val) {
+        return val;
+      };
+      const errors = [];
+      let err;
 
       value = tokenizer(value);
-      var length = value.length;
-      if(!v.isNumber(length)) {
-        return options.message || this.notValid || "has an incorrect length";
+
+      const length = value.length;
+
+      if (!v.isNumber(length)) {
+        return options.message || this.notValid || 'has an incorrect length';
       }
 
-      // Is checks
       if (v.isNumber(is) && length !== is) {
-        err = options.wrongLength ||
-          this.wrongLength ||
-          "is the wrong length (should be %{count} characters)";
+        err = options.wrongLength || this.wrongLength || 'is the wrong length (should be %{count} characters)';
         errors.push(v.format(err, {count: is}));
       }
 
       if (v.isNumber(minimum) && length < minimum) {
-        err = options.tooShort ||
-          this.tooShort ||
-          "is too short (minimum is %{count} characters)";
+        err = options.tooShort || this.tooShort || 'is too short (minimum is %{count} characters)';
         errors.push(v.format(err, {count: minimum}));
       }
 
       if (v.isNumber(maximum) && length > maximum) {
-        err = options.tooLong ||
-          this.tooLong ||
-          "is too long (maximum is %{count} characters)";
+        err = options.tooLong || this.tooLong || 'is too long (maximum is %{count} characters)';
         errors.push(v.format(err, {count: maximum}));
       }
 
@@ -821,100 +815,85 @@
         return options.message || errors;
       }
     },
-    numericality: function(value, options, attribute, attributes, globalOptions) {
-      // Empty values are fine
+    numericality(value, options, attribute, attributes, globalOptions) {
+
       if (!v.isDefined(value)) {
         return;
       }
 
       options = v.extend({}, this.options, options);
 
-      var errors = []
-        , name
-        , count
-        , checks = {
-            greaterThan:          function(v, c) { return v > c; },
-            greaterThanOrEqualTo: function(v, c) { return v >= c; },
-            equalTo:              function(v, c) { return v === c; },
-            lessThan:             function(v, c) { return v < c; },
-            lessThanOrEqualTo:    function(v, c) { return v <= c; },
-            divisibleBy:          function(v, c) { return v % c === 0; }
-          }
-        , prettify = options.prettify ||
-          (globalOptions && globalOptions.prettify) ||
-          v.prettify;
+      const errors = [];
+      const checks = {
+        greaterThan(value, count) {
+          return value > count;
+        },
+        greaterThanOrEqualTo(value, count) {
+          return value >= count;
+        },
+        equalTo(value, count) {
+          return value === count;
+        },
+        lessThan(value, count) {
+          return value < count;
+        },
+        lessThanOrEqualTo(value, count) {
+          return value <= count;
+        },
+        divisibleBy(value, count) {
+          return value % count === 0;
+        }
+      };
+
+      const prettify = options.prettify || (globalOptions && globalOptions.prettify) || v.prettify;
 
       // Strict will check that it is a valid looking number
       if (v.isString(value) && options.strict) {
-        var pattern = "^-?(0|[1-9]\\d*)";
+        let pattern = '^-?(0|[1-9]\\d*)';
+
         if (!options.onlyInteger) {
-          pattern += "(\\.\\d+)?";
+          pattern += '(\\.\\d+)?';
         }
-        pattern += "$";
+
+        pattern += '$';
 
         if (!(new RegExp(pattern).test(value))) {
-          return options.message ||
-            options.notValid ||
-            this.notValid ||
-            this.message ||
-            "must be a valid number";
+          return options.message || options.notValid || this.notValid || this.message || 'must be a valid number';
         }
       }
 
-      // Coerce the value to a number unless we're being strict.
       if (options.noStrings !== true && v.isString(value) && !v.isEmpty(value)) {
         value = +value;
       }
 
-      // If it's not a number we shouldn't continue since it will compare it.
       if (!v.isNumber(value)) {
-        return options.message ||
-          options.notValid ||
-          this.notValid ||
-          this.message ||
-          "is not a number";
+        return options.message || options.notValid || this.notValid || this.message || 'is not a number';
       }
 
-      // Same logic as above, sort of. Don't bother with comparisons if this
-      // doesn't pass.
       if (options.onlyInteger && !v.isInteger(value)) {
-        return options.message ||
-          options.notInteger ||
-          this.notInteger ||
-          this.message ||
-          "must be an integer";
+        return options.message || options.notInteger || this.notInteger || this.message || 'must be an integer';
       }
 
-      for (name in checks) {
-        count = options[name];
-        if (v.isNumber(count) && !checks[name](value, count)) {
-          // This picks the default message if specified
-          // For example the greaterThan check uses the message from
-          // this.notGreaterThan so we capitalize the name and prepend "not"
-          var key = "not" + v.capitalize(name);
-          var msg = options[key] ||
-            this[key] ||
-            this.message ||
-            "must be %{type} %{count}";
+      Object.keys(checks).forEach((name) => {
+        const count = options[name];
 
-          errors.push(v.format(msg, {
-            count: count,
+        if (v.isNumber(count) && !checks[name](value, count)) {
+          const key = 'not' + v.capitalize(name);
+          const message = options[key] || this[key] || this.message || 'must be %{type} %{count}';
+
+          errors.push(v.format(message, {
+            count,
             type: prettify(name)
           }));
         }
-      }
+      });
 
       if (options.odd && value % 2 !== 1) {
-        errors.push(options.notOdd ||
-            this.notOdd ||
-            this.message ||
-            "must be odd");
+        errors.push(options.notOdd || this.notOdd || this.message || 'must be odd');
       }
+
       if (options.even && value % 2 !== 0) {
-        errors.push(options.notEven ||
-            this.notEven ||
-            this.message ||
-            "must be even");
+        errors.push(options.notEven || this.notEven || this.message || 'must be even');
       }
 
       if (errors.length) {
@@ -923,55 +902,59 @@
     },
     datetime: v.extend(function(value, options) {
       if (!v.isFunction(this.parse) || !v.isFunction(this.format)) {
-        throw new Error("Both the parse and format functions needs to be set to use the datetime/date validator");
+        throw new Error('Both the parse and format functions need to be set to use the datetime/date validator');
       }
 
-      // Empty values are fine
       if (!v.isDefined(value)) {
         return;
       }
 
       options = v.extend({}, this.options, options);
 
-      var err
-        , errors = []
-        , earliest = options.earliest ? this.parse(options.earliest, options) : NaN
-        , latest = options.latest ? this.parse(options.latest, options) : NaN;
+      const errors = [];
+      const originalValue = value;
+
+      const earliest = options.earliest ?
+        this.parse(options.earliest, options) :
+        NaN;
+
+      const latest = options.latest ?
+        this.parse(options.latest, options) :
+        NaN;
 
       value = this.parse(value, options);
 
-      // 86400000 is the number of milliseconds in a day, this is used to remove
-      // the time from the date
-      if (isNaN(value) || options.dateOnly && value % 86400000 !== 0) {
-        err = options.notValid ||
+      if (Number.isNaN(value) || (options.dateOnly && value % 86400000 !== 0)) {
+        const error = options.notValid ||
           options.message ||
           this.notValid ||
-          "must be a valid date";
-        return v.format(err, {value: arguments[0]});
+          'must be a valid date';
+
+        return v.format(error, {value: originalValue});
       }
 
-      if (!isNaN(earliest) && value < earliest) {
-        err = options.tooEarly ||
+      if (!Number.isNaN(earliest) && value < earliest) {
+        const error = options.tooEarly ||
           options.message ||
           this.tooEarly ||
-          "must be no earlier than %{date}";
-        err = v.format(err, {
+          'must be no earlier than %{date}';
+
+        errors.push(v.format(error, {
           value: this.format(value, options),
           date: this.format(earliest, options)
-        });
-        errors.push(err);
+        }));
       }
 
-      if (!isNaN(latest) && value > latest) {
-        err = options.tooLate ||
+      if (!Number.isNaN(latest) && value > latest) {
+        const error = options.tooLate ||
           options.message ||
           this.tooLate ||
-          "must be no later than %{date}";
-        err = v.format(err, {
+          'must be no later than %{date}';
+
+        errors.push(v.format(error, {
           date: this.format(latest, options),
           value: this.format(value, options)
-        });
-        errors.push(err);
+        }));
       }
 
       if (errors.length) {
@@ -981,89 +964,138 @@
       parse: null,
       format: null
     }),
-    date: function(value, options) {
+    date(value, options) {
       options = v.extend({}, options, {dateOnly: true});
       return v.validators.datetime.call(v.validators.datetime, value, options);
     },
-    format: function(value, options) {
+    format: v.extend(function(value, options) {
+
       if (v.isString(options) || (options instanceof RegExp)) {
         options = {pattern: options};
       }
 
       options = v.extend({}, this.options, options);
 
-      var message = options.message || this.message || "is invalid"
-        , pattern = options.pattern
-        , match;
+      const maximumInputLength = options.maximumInputLength || this.maximumInputLength;
+      const message = options.message || this.message || 'is invalid';
+      let pattern = options.pattern;
+      let match;
+      let flags;
 
-      // Empty values are allowed
       if (!v.isDefined(value)) {
         return;
       }
+
       if (!v.isString(value)) {
+        return message;
+      }
+
+      if (!pattern) {
+        throw new Error('The format validator requires a pattern');
+      }
+
+      if (value.length > maximumInputLength) {
         return message;
       }
 
       if (v.isString(pattern)) {
-        pattern = new RegExp(options.pattern, options.flags);
+
+        flags = options.flags || '';
+
+        // noinspection SpellCheckingInspection
+        if (!/^[gimsuy]*$/.test(flags)) {
+          throw new Error('Invalid regular expression flags');
+        }
+
+        flags = flags.replace(/[gy]/g, '');
+        pattern = new RegExp(pattern, flags);
+      } else if (pattern instanceof RegExp) {
+        pattern = new RegExp(pattern.source, pattern.flags.replace(/[gy]/g, ''));
+      } else {
+        throw new Error('The format validator pattern must be a string or RegExp');
       }
+
       match = pattern.exec(value);
-      if (!match || match[0].length != value.length) {
+
+      if (!match || match[0].length !== value.length) {
         return message;
       }
-    },
-    inclusion: function(value, options) {
-      // Empty values are fine
+    }, {
+      maximumInputLength: 10000
+    }),
+    inclusion(value, options) {
+
       if (!v.isDefined(value)) {
         return;
       }
+
       if (v.isArray(options)) {
         options = {within: options};
       }
+
       options = v.extend({}, this.options, options);
+
       if (v.contains(options.within, value)) {
         return;
       }
-      var message = options.message ||
-        this.message ||
-        "^%{value} is not included in the list";
+
+      const message = options.message || this.message || '^%{value} is not included in the list';
+
       return v.format(message, {value: value});
     },
-    exclusion: function(value, options) {
-      // Empty values are fine
+    exclusion(value, options) {
+
       if (!v.isDefined(value)) {
         return;
       }
+
       if (v.isArray(options)) {
         options = {within: options};
       }
+
       options = v.extend({}, this.options, options);
+
       if (!v.contains(options.within, value)) {
         return;
       }
-      var message = options.message || this.message || "^%{value} is restricted";
-      if (v.isString(options.within[value])) {
+
+      const message = options.message || this.message || '^%{value} is restricted';
+
+      if (v.isObject(options.within) && v.isOwnProperty(options.within, value) && v.isString(options.within[value])) {
         value = options.within[value];
       }
+
       return v.format(message, {value: value});
     },
     email: v.extend(function(value, options) {
+
       options = v.extend({}, this.options, options);
-      var message = options.message || this.message || "is not a valid email";
-      // Empty values are fine
+
+      const maximumInputLength = options.maximumInputLength || this.maximumInputLength;
+      const message = options.message || this.message || 'is not a valid email';
+
       if (!v.isDefined(value)) {
         return;
       }
+
       if (!v.isString(value)) {
         return message;
       }
+
+      if (value.length > maximumInputLength) {
+        return message;
+      }
+
       if (!this.PATTERN.exec(value)) {
         return message;
       }
     }, {
-      PATTERN: /^(?:[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*|"(?:[\x01-\x08\x0b\x0c\x0e-\x1f\x21\x23-\x5b\x5d-\x7f]|\\[\x01-\x09\x0b\x0c\x0e-\x7f])*")@(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?|\[(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?|[a-z0-9-]*[a-z0-9]:(?:[\x01-\x08\x0b\x0c\x0e-\x1f\x21-\x5a\x53-\x7f]|\\[\x01-\x09\x0b\x0c\x0e-\x7f])+)\])$/i
+      maximumInputLength: 254,
+      // https://emailregex.com/index.html
+      PATTERN: /^(?:[a-z0-9!#$%&'*+\/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+\/=?^_`{|}~-]+)*|"(?:[\x01-\x08\x0b\x0c\x0e-\x1f\x21\x23-\x5b\x5d-\x7f]|\\[\x01-\x09\x0b\x0c\x0e-\x7f])*")@(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?|\[(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?|[a-z0-9-]*[a-z0-9]:(?:[\x01-\x08\x0b\x0c\x0e-\x1f\x21-\x5a\x53-\x7f]|\\[\x01-\x09\x0b\x0c\x0e-\x7f])+)])$/i
     }),
-    equality: function(value, options, attribute, attributes, globalOptions) {
+    equality(value, options, attribute, attributes, globalOptions) {
+
       if (!v.isDefined(value)) {
         return;
       }
@@ -1071,101 +1103,103 @@
       if (v.isString(options)) {
         options = {attribute: options};
       }
+
       options = v.extend({}, this.options, options);
-      var message = options.message ||
-        this.message ||
-        "is not equal to %{attribute}";
+
+      const message = options.message || this.message || 'is not equal to %{attribute}';
 
       if (v.isEmpty(options.attribute) || !v.isString(options.attribute)) {
-        throw new Error("The attribute must be a non empty string");
+        throw new Error('The attribute must be a non empty string');
       }
 
-      var otherValue = v.getDeepObjectValue(attributes, options.attribute)
-        , comparator = options.comparator || function(v1, v2) {
-          return v1 === v2;
-        }
-        , prettify = options.prettify ||
-          (globalOptions && globalOptions.prettify) ||
-          v.prettify;
+      const otherValue = v.getDeepObjectValue(attributes, options.attribute);
+      const comparator = options.comparator || function(v1, v2) {
+        return v1 === v2;
+      };
+      const prettify = options.prettify || (globalOptions && globalOptions.prettify) || v.prettify;
 
       if (!comparator(value, otherValue, options, attribute, attributes)) {
         return v.format(message, {attribute: prettify(options.attribute)});
       }
     },
-    // A URL validator that is used to validate URLs with the ability to
-    // restrict schemes and some domains.
-    url: function(value, options) {
+    url: v.extend(function(value, options) {
       if (!v.isDefined(value)) {
         return;
       }
 
       options = v.extend({}, this.options, options);
 
-      var message = options.message || this.message || "is not a valid url"
-        , schemes = options.schemes || this.schemes || ['http', 'https']
-        , allowLocal = options.allowLocal || this.allowLocal || false
-        , allowDataUrl = options.allowDataUrl || this.allowDataUrl || false;
+      const message = options.message || this.message || 'is not a valid url';
+      const maximumInputLength = options.maximumInputLength || this.maximumInputLength;
+
+      let schemes = options.schemes || this.schemes || ['http', 'https'];
+      const allowLocal = options.allowLocal || this.allowLocal || false;
+      const allowDataUrl = options.allowDataUrl || this.allowDataUrl || false;
+
       if (!v.isString(value)) {
         return message;
       }
 
-      // https://gist.github.com/dperini/729294
-      var regex =
-        "^" +
-        // protocol identifier
-        "(?:(?:" + schemes.join("|") + ")://)" +
-        // user:pass authentication
-        "(?:\\S+(?::\\S*)?@)?" +
-        "(?:";
+      value = value.trim();
 
-      var tld = "(?:\\.(?:[a-z\\u00a1-\\uffff]{2,}))";
+      if (value.length > maximumInputLength) {
+        return message;
+      }
+
+      if (!v.isArray(schemes)) {
+        throw new Error('URL schemes must be an array');
+      }
+
+      schemes = schemes.map((scheme) => {
+        return String(scheme).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      });
+
+      let regex =
+        '^' +
+        '(?:(?:' + schemes.join('|') + ')://)' +
+        '(?:\\S+(?::\\S*)?@)?' +
+        '(?:';
+
+      // noinspection SpellCheckingInspection
+      let tld = '(?:\\.(?:[a-z\\u00a1-\\uffff]{2,}))';
 
       if (allowLocal) {
-        tld += "?";
+        tld += '?';
       } else {
         regex +=
-          // IP address exclusion
-          // private & local networks
-          "(?!(?:10|127)(?:\\.\\d{1,3}){3})" +
-          "(?!(?:169\\.254|192\\.168)(?:\\.\\d{1,3}){2})" +
-          "(?!172\\.(?:1[6-9]|2\\d|3[0-1])(?:\\.\\d{1,3}){2})";
+          '(?!(?:10|127)(?:\\.\\d{1,3}){3})' +
+          '(?!(?:169\\.254|192\\.168)(?:\\.\\d{1,3}){2})' +
+          '(?!172\\.(?:1[6-9]|2\\d|3[0-1])(?:\\.\\d{1,3}){2})';
       }
 
       regex +=
-          // IP address dotted notation octets
-          // excludes loopback network 0.0.0.0
-          // excludes reserved space >= 224.0.0.0
-          // excludes network & broacast addresses
-          // (first & last IP address of each class)
-          "(?:[1-9]\\d?|1\\d\\d|2[01]\\d|22[0-3])" +
-          "(?:\\.(?:1?\\d{1,2}|2[0-4]\\d|25[0-5])){2}" +
-          "(?:\\.(?:[1-9]\\d?|1\\d\\d|2[0-4]\\d|25[0-4]))" +
-        "|" +
-          // host name
-          "(?:(?:[a-z\\u00a1-\\uffff0-9]-*)*[a-z\\u00a1-\\uffff0-9]+)" +
-          // domain name
-          "(?:\\.(?:[a-z\\u00a1-\\uffff0-9]-*)*[a-z\\u00a1-\\uffff0-9]+)*" +
-          tld +
-        ")" +
-        // port number
-        "(?::\\d{2,5})?" +
-        // resource path
-        "(?:[/?#]\\S*)?" +
-      "$";
+        '(?:[1-9]\\d?|1\\d\\d|2[01]\\d|22[0-3])' +
+        '(?:\\.(?:1?\\d{1,2}|2[0-4]\\d|25[0-5])){2}' +
+        '(?:\\.(?:[1-9]\\d?|1\\d\\d|2[0-4]\\d|25[0-4]))' +
+        '|' +
+        '(?:(?:[a-z\\u00a1-\\uffff0-9]-*)*[a-z\\u00a1-\\uffff0-9]+)' +
+        '(?:\\.(?:[a-z\\u00a1-\\uffff0-9]-*)*[a-z\\u00a1-\\uffff0-9]+)*' +
+        tld +
+        ')' +
+        '(?::\\d{2,5})?' +
+        '(?:[/?#]\\S*)?' +
+        '$';
 
       if (allowDataUrl) {
-        // RFC 2397
-        var mediaType = "\\w+\\/[-+.\\w]+(?:;[\\w=]+)*";
-        var urlchar = "[A-Za-z0-9-_.!~\\*'();\\/?:@&=+$,%]*";
-        var dataurl = "data:(?:"+mediaType+")?(?:;base64)?,"+urlchar;
-        regex = "(?:"+regex+")|(?:^"+dataurl+"$)";
+        const mediaType = '\\w+\\/[-+.\\w]+(?:;[\\w=]+)*';
+        const urlChar = '[A-Za-z0-9-_.!~\\*\'();\\/?:@&=+$,%]*';
+        const dataUrl = 'data:(?:' + mediaType + ')?(?:;base64)?,' + urlChar;
+        regex = '(?:' + regex + ')|(?:^' + dataUrl + '$)';
       }
 
-      var PATTERN = new RegExp(regex, 'i');
-      if (!PATTERN.exec(value)) {
+      const pattern = new RegExp(regex, 'i');
+
+      if (!pattern.test(value)) {
         return message;
       }
-    },
+    }, {
+      maximumInputLength: 2048
+    }),
     type: v.extend(function(value, originalOptions, attribute, attributes, globalOptions) {
       if (v.isString(originalOptions)) {
         originalOptions = {type: originalOptions};
@@ -1175,40 +1209,48 @@
         return;
       }
 
-      var options = v.extend({}, this.options, originalOptions);
+      const options = v.extend({}, this.options, originalOptions);
+      const type = options.type;
 
-      var type = options.type;
       if (!v.isDefined(type)) {
-        throw new Error("No type was specified");
+        throw new Error('No type was specified');
       }
 
-      var check;
+      if (v.isString(type) && v.isUnsafeKey(type)) {
+        throw new Error(`Unsafe type name ${type}`);
+      }
+
+      let check;
+
       if (v.isFunction(type)) {
         check = type;
-      } else {
+      } else if (v.isOwnProperty(this.types, type)) {
         check = this.types[type];
       }
 
       if (!v.isFunction(check)) {
-        throw new Error("validate.validators.type.types." + type + " must be a function.");
+        throw new Error(`validate.validators.type.types.${type} must be a function.`);
       }
 
       if (!check(value, options, attribute, attributes, globalOptions)) {
-        var message = originalOptions.message ||
-          this.messages[type] ||
-          this.message ||
-          options.message ||
-          (v.isFunction(type) ? "must be of the correct type" : "must be of type %{type}");
+        const typeMessage = !v.isFunction(type) && v.isOwnProperty(this.messages, type) ?
+          this.messages[type] :
+          undefined;
+
+        let message = originalOptions.message || typeMessage || this.message || options.message || (v.isFunction(type) ? 'must be of the correct type' : 'must be of type %{type}');
 
         if (v.isFunction(message)) {
           message = message(value, originalOptions, attribute, attributes, globalOptions);
         }
 
-        return v.format(message, {attribute: v.prettify(attribute), type: type});
+        return v.format(message, {
+          attribute: v.prettify(attribute),
+          type: type
+        });
       }
     }, {
       types: {
-        object: function(value) {
+        object(value) {
           return v.isObject(value) && !v.isArray(value);
         },
         array: v.isArray,
@@ -1223,31 +1265,35 @@
   };
 
   validate.formatters = {
-    detailed: function(errors) {return errors;},
-    flat: v.flattenErrorsToArray,
-    grouped: function(errors) {
-      var attr;
-
-      errors = v.groupErrorsByAttribute(errors);
-      for (attr in errors) {
-        errors[attr] = v.flattenErrorsToArray(errors[attr]);
-      }
+    detailed(errors) {
       return errors;
     },
-    constraint: function(errors) {
-      var attr;
+    flat: v.flattenErrorsToArray,
+    grouped(errors) {
       errors = v.groupErrorsByAttribute(errors);
-      for (attr in errors) {
-        errors[attr] = errors[attr].map(function(result) {
+
+      Object.keys(errors).forEach((attr) => {
+        errors[attr] = v.flattenErrorsToArray(errors[attr]);
+      });
+
+      return errors;
+    },
+    constraint(errors) {
+      errors = v.groupErrorsByAttribute(errors);
+
+      Object.keys(errors).forEach((attr) => {
+        errors[attr] = errors[attr].map((result) => {
           return result.validator;
         }).sort();
-      }
+      });
+
       return errors;
     }
   };
 
   validate.exposeModule(validate, this, exports, module, define);
 }).call(this,
-        typeof exports !== 'undefined' ? /* istanbul ignore next */ exports : null,
-        typeof module !== 'undefined' ? /* istanbul ignore next */ module : null,
-        typeof define !== 'undefined' ? /* istanbul ignore next */ define : null);
+  typeof exports !== 'undefined' ? exports : null,
+  typeof module !== 'undefined' ? module : null,
+  typeof define !== 'undefined' ? define : null
+);

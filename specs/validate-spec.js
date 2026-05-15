@@ -254,7 +254,7 @@ describe("validate", function() {
         , options = {format: "flat", prettify: function() {}};
       spyOn(options, "prettify").and.returnValue("foobar");
       spyOn(validate, "prettify").and.returnValue("baz");
-      expect(validate({}, constraints, options)).toEqual(["Foobar can't be blank"]);
+      expect(validate({}, constraints, options)).toEqual(["Foobar cannot be blank"]);
       expect(options.prettify).toHaveBeenCalledWith("foo");
       expect(validate.prettify).not.toHaveBeenCalled();
     });
@@ -328,7 +328,7 @@ describe("validate", function() {
       it("fullMessages = false", function() {
         var constraints = {foo: {presence: true}}
           , options = {format: "flat", fullMessages: false};
-        expect(validate({}, constraints, options)).toEqual(["can't be blank"]);
+        expect(validate({}, constraints, options)).toEqual(["cannot be blank"]);
       });
 
       it("deduplicates errors", function() {
@@ -488,7 +488,7 @@ describe("validate", function() {
     var constraints = {foo: {presence: true}}
       , options = {foo: "bar"};
     validate.options = {format: "flat"};
-    expect(validate({}, constraints, options)).toEqual(["Foo can't be blank"]);
+    expect(validate({}, constraints, options)).toEqual(["Foo cannot be blank"]);
     expect(options).toEqual({foo: "bar"});
     expect(validate.options).toEqual({format: "flat"});
   });
@@ -515,7 +515,7 @@ describe("validate", function() {
         , options = {format: "detailed", fullMessages: true};
 
       expect(validate.single(null, validators, options))
-        .toEqual(["can't be blank"]);
+        .toEqual(["cannot be blank"]);
     });
   });
 

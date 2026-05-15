@@ -1,8 +1,21 @@
 root = true
+
+# JavaScript set from Google JavaScript Style Guide
+# PHP set from WordPress
+# Enable formatter markers in comments
+# Plus...
+
 [*]
+charset = utf-8
 end_of_line = lf
 insert_final_newline = true
-indent_style = space
 indent_size = 2
+indent_style = space
+max_line_length = 999
+tab_width = 2
 trim_trailing_whitespace = true
-charset = utf-8
+
+[*.js]
+ij_continuation_indent_size = 2
+ij_javascript_enforce_trailing_comma = remove
+

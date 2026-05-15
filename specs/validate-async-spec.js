@@ -111,7 +111,7 @@ describe("validate.async", function() {
     return validate.async({}, c, {fullMessages: false}).then(success, error).then(function() {
       expect(success).not.toHaveBeenCalled();
       expect(error).toHaveBeenCalledWith({
-        name: ["can't be blank"]
+        name: ["cannot be blank"]
       });
     });
   });
@@ -192,7 +192,7 @@ describe("validate.async", function() {
       , options = {foo: "bar"};
     return validate.async({}, c, options).then(success, error).then(function() {
       expect(success).not.toHaveBeenCalled();
-      expect(error).toHaveBeenCalledWith(["Name can't be blank"]);
+      expect(error).toHaveBeenCalledWith(["Name cannot be blank"]);
       expect(options).toEqual({foo: "bar"});
       expect(validate.async.options).toEqual({format: "flat"});
     });
@@ -272,15 +272,17 @@ describe("validate.async", function() {
     });
 
     it.promise("calls the wrapper function with the new keyword", function() {
-      var wrapper = jasmine.createSpy("wrapper").and.callFake(function(errors) {
-        expect(this.constructor).toBe(wrapper);
-        return errors;
-      });
+      var Wrapper = function(errors) {
+        this.errors = errors;
+      };
 
-      return validate.async({}, {foo: {presence: true}}, {wrapErrors: wrapper}).then(success, error).then(function() {
+      return validate.async({}, {foo: {presence: true}}, {wrapErrors: Wrapper}).then(success, error).then(function() {
         expect(error).toHaveBeenCalled();
         expect(success).not.toHaveBeenCalled();
-        expect(wrapper).toHaveBeenCalled();
+
+        var wrappedError = error.calls.argsFor(0)[0];
+        expect(wrappedError instanceof Wrapper).toBe(true);
+        expect(wrappedError.errors).toEqual({foo: ["Foo cannot be blank"]});
       });
     });
   });
