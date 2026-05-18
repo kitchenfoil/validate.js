@@ -103,14 +103,38 @@ module.exports = function(grunt) {
         output: 'docs'
       }
     },
+    copy: {
+      dist: {
+        files: {
+          'validate.kf.js': 'validate.js'
+        }
+      }
+    },
     terser: {
       dist: {
         options: {
           mangle: true,
-          compress: true
+          compress: true,
+          sourceMap: {
+            includeSources: true,
+            url: 'validate.min.js.map'
+          }
         },
         files: {
-          "validate.min.js": ["validate.js"]
+          'validate.min.js': ['validate.js']
+        }
+      },
+      kf: {
+        options: {
+          mangle: true,
+          compress: true,
+          sourceMap: {
+            includeSources: true,
+            url: 'validate.kf.min.js.map'
+          }
+        },
+        files: {
+          'validate.kf.min.js': ['validate.js']
         }
       }
     }
@@ -119,15 +143,14 @@ module.exports = function(grunt) {
   grunt.loadNpmTasks('grunt-contrib-jasmine');
   grunt.loadNpmTasks('grunt-contrib-jshint');
   grunt.loadNpmTasks('grunt-contrib-watch');
+  grunt.loadNpmTasks('grunt-contrib-copy');
   grunt.loadNpmTasks('grunt-docco');
   grunt.loadNpmTasks('grunt-notify');
   grunt.loadNpmTasks('grunt-karma');
   grunt.loadNpmTasks('grunt-terser');
 
-
-
   grunt.registerTask('default', 'watch');
-  grunt.registerTask('build', ['jshint:validate', 'karma:specs', 'terser:dist']);
+  grunt.registerTask('build', ['jshint:validate', 'karma:specs', 'copy:dist', 'terser:dist', 'terser:kf']);
   grunt.registerTask('docs', ['docco']);
   grunt.registerTask('test', ['jshint:validate', 'karma:specs']);
 };
